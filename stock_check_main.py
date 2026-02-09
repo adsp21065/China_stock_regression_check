@@ -67,8 +67,9 @@ def Regression_Stock_Main():
     else:
         file_path_list = ['Shenzhen_stock_list.xlsx','Shanghai_stock_list.xls'] # READ STOCK LIST
     
-    #use chek_f10 to get infromation every month
-    #check_f10.get_stock_f10_value()
+    run_f10_daily = config.getboolean("schedule_configure", "RUN_F10_DAILY", fallback=True)
+    if run_f10_daily:
+        check_f10.get_stock_f10_value()
 
     #get the price every day
     check_f10.get_stock_today_value()
@@ -77,7 +78,10 @@ def Regression_Stock_Main():
     fob.combin_name_today_price_and_history_value()
     for file_path in file_path_list:
         copy_path=f'merged_{file_path.split(".")[0]}.csv'
+        summary_output = f'value_summary_{file_path.split(".")[0]}.csv'
+        fob.build_value_summary(copy_path, summary_output)
         copy_to_date_folder(copy_path,'Summary_Data')
+        copy_to_date_folder(summary_output, 'Summary_Data')
         price_path=f'price_{file_path.split(".")[0]}.csv'
         shutil.remove(price_path)
 
@@ -87,7 +91,9 @@ def scheduled_task():
 
 if __name__ == "__main__":
     # 每天的执行时间（以24小时制的时:分表示）
-    execution_time = "16:30"  # 这里以下午2点30分为例
+    config=configparser.ConfigParser()
+    config.read("config.ini",encoding='utf-8-sig')
+    execution_time = config.get("schedule_configure", "EXECUTION_TIME", fallback="16:30")
 
     # 使用schedule库来安排任务的执行时间
     schedule.every().day.at(execution_time).do(scheduled_task)

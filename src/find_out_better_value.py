@@ -54,10 +54,14 @@ def merge_large_csv_files_with_selected_columns(input_file1, input_file2, output
         writer = csv.writer(output)
 
         # 写入文件头
-        with open(input_file1, 'r', newline='') as file1:
-            reader = csv.reader(file1)
-            header = next(reader)
-            writer.writerow(header)
+        with open(input_file1, 'r', newline='', encoding='utf-8') as file1, open(input_file2, 'r', newline='', encoding='utf-8') as file2:
+            reader1 = csv.reader(file1)
+            reader2 = csv.reader(file2)
+            header1 = next(reader1)
+            header2 = next(reader2)
+            selected_header1 = [header1[i] for i in columns_to_select1]
+            selected_header2 = [header2[i] for i in columns_to_select2]
+            writer.writerow(selected_header1 + selected_header2 + ['value_score'])
 
         # 逐块读取并写入数据
         for chunk_start in range(0, max(sum(1 for _ in open(input_file1,encoding='utf-8')), sum(1 for _ in open(input_file2,encoding='utf-8'))), chunk_size):
@@ -80,12 +84,23 @@ def merge_large_csv_files_with_selected_columns(input_file1, input_file2, output
                         row2 = next(reader2)
                         selected_data1 = [row1[i] for i in columns_to_select1]
                         selected_data2 = [row2[i] for i in columns_to_select2]
-                        result = float(selected_data2[0])/float(selected_data1[1]) 
+                        result = float(selected_data2[0]) / float(selected_data1[1])
                         print(selected_data1,selected_data2,result)
-                        combined_data = selected_data1 + selected_data2+[result]
+                        combined_data = selected_data1 + selected_data2 + [result]
                         writer.writerow(combined_data)
+                    except (ValueError, ZeroDivisionError):
+                        continue
                     except StopIteration:
                         break
+
+def build_value_summary(merged_csv, output_csv, top_n=20):
+    data = pd.read_csv(merged_csv)
+    if 'value_score' not in data.columns:
+        raise ValueError('缺少 value_score 列，无法计算性价比')
+    filtered = data[['name', 'value_score']].copy()
+    filtered['value_score'] = pd.to_numeric(filtered['value_score'], errors='coerce')
+    filtered = filtered.dropna().sort_values(by='value_score', ascending=False).head(top_n)
+    filtered.to_csv(output_csv, index=False, encoding='utf-8-sig')
 
 def combin_name_today_price_and_history_value():
     config=configparser.ConfigParser()

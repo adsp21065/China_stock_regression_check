@@ -4,6 +4,7 @@ import openpyxl
 import csv
 import pandas as pd
 import time
+import subprocess
 import xlrd
 import efinance as ef
 import configparser
@@ -38,38 +39,46 @@ def read_excel_column(file_path, column_name):
     except Exception as e:
         return str(e)  # 如果出现错误，返回错误信息
     
-def find_text_in_table_2(url, target_texts):
+def fetch_html(url, config=None):
+    if config and config.has_section('openclaw'):
+        enabled = config.getboolean('openclaw', 'ENABLED', fallback=False)
+        cmd_template = config.get('openclaw', 'CMD_TEMPLATE', fallback='').strip()
+        if enabled and cmd_template:
+            cmd = cmd_template.format(url=url)
+            result = subprocess.run(cmd, shell=True, text=True, capture_output=True)
+            if result.returncode == 0 and result.stdout:
+                return result.stdout
+            print(f'openclaw 执行失败，返回码: {result.returncode}，stderr: {result.stderr}')
+    response = requests.get(url)
+    if response.status_code == 200:
+        return response.text
+    raise RuntimeError(f'无法获取页面内容，状态码: {response.status_code}')
+
+
+def find_text_in_table_2(url, target_texts, config=None):
     found_data = []  # 用于存储找到的数据
 
     try:
-        # 发送GET请求以获取页面内容
-        response = requests.get(url)
+        html = fetch_html(url, config)
+        # 使用BeautifulSoup解析HTML
+        soup = BeautifulSoup(html, 'html.parser')
 
-        # 检查是否成功获取页面内容
-        if response.status_code == 200:
-            # 使用BeautifulSoup解析HTML
-            soup = BeautifulSoup(response.text, 'html.parser')
+        # 找到所有<tr>元素
+        rows = soup.find_all('tr')
 
-            # 找到所有<tr>元素
-            rows = soup.find_all('tr')
+        for row in rows:
+            # 查找<td>元素中的文本内容
+            cells = row.find_all('td')
+            cell_texts = [cell.get_text(strip=True) for cell in cells]
 
-            for row in rows:
-                # 查找<td>元素中的文本内容
-                cells = row.find_all('td')
-                cell_texts = [cell.get_text(strip=True) for cell in cells]
+            # 检查是否有包含任何目标文本的单元格
+            for target_text in target_texts:
+                if any(target_text in cell_text for cell_text in cell_texts):
+                    print(cell_texts)
+                    data = [cell_texts[0]]  # 第一列是名字
+                    data.extend(cell_texts[1:])  # 从第二列开始是数字
+                    found_data.append(data)
 
-                # 检查是否有包含任何目标文本的单元格
-                for target_text in target_texts:
-                    if any(target_text in cell_text for cell_text in cell_texts):
-                        print(cell_texts)
-                        data = [cell_texts[0]]  # 第一列是名字
-                        data.extend(cell_texts[1:])  # 从第二列开始是数字
-                        found_data.append(data)
-                        
-
-        else:
-            print(f'无法获取页面内容，状态码: {response.status_code}')
-    
     except Exception as e:
         print(f'发生错误: {e}')
 
@@ -77,37 +86,30 @@ def find_text_in_table_2(url, target_texts):
 
 
 
-def find_text_in_table(url, target_texts):
+def find_text_in_table(url, target_texts, config=None):
     found_rows = []  # 用于存储找到的行
 
     try:
-        # 发送GET请求以获取页面内容
-        response = requests.get(url)
+        html = fetch_html(url, config)
+        # 使用BeautifulSoup解析HTML
+        soup = BeautifulSoup(html, 'html.parser')
+        time.sleep(2)
+        # 找到所有<tr>元素
+        rows = soup.find_all('tr')
 
-        # 检查是否成功获取页面内容
-        if response.status_code == 200:
-            # 使用BeautifulSoup解析HTML
-            soup = BeautifulSoup(response.text, 'html.parser')
-            time.sleep(2)
-            # 找到所有<tr>元素
-            rows = soup.find_all('tr')
+        # 遍历每一行并查找包含目标文本的行
+        for row in rows:
+            # 查找<td>元素中的文本内容
+            cells = row.find_all('td')
+            cell_texts = [cell.get_text(strip=True) for cell in cells]
 
-            # 遍历每一行并查找包含目标文本的行
-            for row in rows:
-                # 查找<td>元素中的文本内容
-                cells = row.find_all('td')
-                cell_texts = [cell.get_text(strip=True) for cell in cells]
+            # 检查是否有包含任何目标文本的单元格
+            if any(target in cell_text for target in target_texts for cell_text in cell_texts):
+                print(cell_texts)
+                found_rows.append(cell_texts)
+            else:
+                print('cannot find the data')
 
-                # 检查是否有包含任何目标文本的单元格
-                if any(target in cell_text for target in target_texts for cell_text in cell_texts):
-                    print(cell_texts)
-                    found_rows.append(cell_texts)
-                else:
-                    print('cannot find the data')
-
-        else:
-            print(f'无法获取页面内容，状态码: {response.status_code}')
-    
     except Exception as e:
         print(f'发生错误: {e}')
 
@@ -213,7 +215,7 @@ def get_stock_f10_value():
 
             
             for i in range(10):
-                found_rows = find_text_in_table(url, target_text)
+                found_rows = find_text_in_table(url, target_text, config=config)
                 if found_rows:
                     break
 
