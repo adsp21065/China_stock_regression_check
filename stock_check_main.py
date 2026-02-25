@@ -6,8 +6,6 @@ from src import find_out_better_value as fob
 import shutil
 from datetime import date
 import os
-import schedule
-import time
 
 def setup_logging_2():
     logging.basicConfig(level=logging.DEBUG, filename='app.log', filemode='w',
@@ -85,20 +83,10 @@ def Regression_Stock_Main():
         price_path=f'price_{file_path.split(".")[0]}.csv'
         shutil.remove(price_path)
 
-# 定义定时执行的函数
+# 定义定时执行的函数（供外部调度器调用）
 def scheduled_task():
     Regression_Stock_Main()
 
+# 保留直接运行的支持（向后兼容）
 if __name__ == "__main__":
-    # 每天的执行时间（以24小时制的时:分表示）
-    config=configparser.ConfigParser()
-    config.read("config.ini",encoding='utf-8-sig')
-    execution_time = config.get("schedule_configure", "EXECUTION_TIME", fallback="16:30")
-
-    # 使用schedule库来安排任务的执行时间
-    schedule.every().day.at(execution_time).do(scheduled_task)
-
-    # 无限循环以等待任务的执行
-    while True:
-        schedule.run_pending()
-        time.sleep(100)
+    Regression_Stock_Main()
