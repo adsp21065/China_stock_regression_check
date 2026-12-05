@@ -61,13 +61,25 @@ def Regression_Stock_Main():
     config=configparser.ConfigParser()
     config.read("config.ini",encoding='utf-8-sig')
     if config.has_section('stock_list_configure'):
-        file_path_list = config.get("stock_list_configure","STOCK_LIST_NAME")
+        # config.get 返回的是单个字符串，直接 for 会逐字符迭代，这里统一成列表
+        raw_list = config.get("stock_list_configure", "STOCK_LIST_NAME")
+        file_path_list = [item.strip() for item in raw_list.split(',') if item.strip()]
     else:
         file_path_list = ['Shenzhen_stock_list.xlsx','Shanghai_stock_list.xls'] # READ STOCK LIST
     
     run_f10_daily = config.getboolean("schedule_configure", "RUN_F10_DAILY", fallback=True)
     if run_f10_daily:
-        check_f10.get_stock_f10_value()
+        # 并发版：断点按“已有代码集合”判断，不像串行版按最后一行的代码比大小，
+        # 因此乱序写入也不会重复抓取（串行版会重复追加，见 found_data 清洗逻辑）。
+        # 配置 USE_FAST_F10=false 可退回串行实现。
+        use_fast = config.getboolean("schedule_configure", "USE_FAST_F10", fallback=True)
+        if use_fast:
+            check_f10.get_stock_f10_value_fast()
+        else:
+            check_f10.get_stock_f10_value()
+        # 串行版/中断续跑可能留下重复行或中途表头，抓完统一清洗一次
+        for fp in file_path_list:
+            check_f10.clean_found_csv(f'found_data_{fp.split(".")[0]}.csv')
 
     #get the price every day
     check_f10.get_stock_today_value()
@@ -81,7 +93,16 @@ def Regression_Stock_Main():
         copy_to_date_folder(copy_path,'Summary_Data')
         copy_to_date_folder(summary_output, 'Summary_Data')
         price_path=f'price_{file_path.split(".")[0]}.csv'
-        shutil.remove(price_path)
+        os.remove(price_path)
+
+    # 可选：过滤 + 中性化后的选股榜（独立管线，失败不影响上面的旧流程）
+    if config.getboolean('filter_configure', 'ENABLED', fallback=False):
+        try:
+            from src import screen
+            screen.build_screen('value_screen.csv')
+            copy_to_date_folder('value_screen.csv', 'Summary_Data')
+        except Exception as e:
+            print(f'[WARN] 选股过滤失败（不影响主流程）: {type(e).__name__}: {e}')
 
 # 定义定时执行的函数（供外部调度器调用）
 def scheduled_task():

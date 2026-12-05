@@ -1,0 +1,19 @@
+[Unit]
+Description=China stock value screen (trading-day evening run)
+Documentation=https://github.com/adsp21065/China_stock_regression_check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/China_stock_regression_check
+ExecStart=%h/China_stock_regression_check/.venv/bin/python %h/China_stock_regression_check/scheduler.py
+Restart=on-failure
+RestartSec=60
+# 单日跑一份数据，内存峰值不高但 pandas 有尖峰，留余量
+MemoryMax=1G
+StandardOutput=append:%h/.stock_screen/scheduler.log
+StandardError=append:%h/.stock_screen/scheduler.err.log
+
+[Install]
+WantedBy=default.target

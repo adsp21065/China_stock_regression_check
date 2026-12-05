@@ -1,0 +1,13 @@
+# Python 运行产物
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 调度器运行状态（每次成功执行都会写，属机器本地状态）
+.run_lock/
+
+# 编辑器
+.idea/
+.vscode/
+*.swp

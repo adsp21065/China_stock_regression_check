@@ -2,9 +2,13 @@ import pandas as pd
 import csv
 import heapq
 import configparser
+import os
+
+# 仓库根目录下的 config.ini，与启动时的 cwd 无关
+CONFIG_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config.ini')
 def find_top_20_max_values_and_first_elements(csv_file, column_index):
     # 打开CSV文件
-    with open(csv_file, "r",encoding='utf-8') as file:
+    with open(csv_file, "r",encoding='utf-8-sig') as file:
         reader = csv.reader(file)
         next(reader)  # 跳过标题行，如果有的话
 
@@ -32,16 +36,30 @@ def find_top_20_max_values_and_first_elements(csv_file, column_index):
 
 
 def compare_csv_files(file1_path, file2_path):
+    """校验两个 CSV 行数一致，不一致则拒绝合并（避免价格/基本面错位）。
+
+    实际比较的还有股票代码序列：行数相同但代码序列不同同样会串数据。
+    """
     try:
-        df1 = pd.read_csv(file1_path)
-        #print(df1.shape,file2_path)
-        df2 = pd.read_csv(file2_path)
-        line1,row1=(df2.shape)
-        line2,row2=(df2.shape)
-        if line1==line2:
-            return True
-        else:
+        df1 = pd.read_csv(file1_path, encoding='utf-8-sig')
+        df2 = pd.read_csv(file2_path, encoding='utf-8-sig')
+        if df1.shape[0] != df2.shape[0]:
+            # 集合不齐是常态（停牌/退市/ST 股在 F10 侧没有财务数据），
+            # 调用方会改走 merge_by_code 按代码对齐，不算错误。
+            print(f'[INFO] 行数不一致（{file1_path}={df1.shape[0]} vs '
+                  f'{file2_path}={df2.shape[0]}），改按代码合并')
             return False
+        # 首列是股票代码，必须逐行对齐，否则价格会配到别家股票上
+        codes1 = df1.iloc[:, 0].astype(str).str.strip().str.zfill(6).tolist()
+        codes2 = df2.iloc[:, 0].astype(str).str.strip().str.zfill(6).tolist()
+        if codes1 != codes2:
+            for idx, (a, b) in enumerate(zip(codes1, codes2)):
+                if a != b:
+                    print(f'[ERROR] 第 {idx + 2} 行代码错位: {file1_path}={a} vs '
+                          f'{file2_path}={b}，拒绝合并')
+                    break
+            return False
+        return True
     except Exception as e:
         print(f"发生错误：{str(e)}")
         return False
@@ -54,7 +72,7 @@ def merge_large_csv_files_with_selected_columns(input_file1, input_file2, output
         writer = csv.writer(output)
 
         # 写入文件头
-        with open(input_file1, 'r', newline='', encoding='utf-8') as file1, open(input_file2, 'r', newline='', encoding='utf-8') as file2:
+        with open(input_file1, 'r', newline='', encoding='utf-8-sig') as file1, open(input_file2, 'r', newline='', encoding='utf-8-sig') as file2:
             reader1 = csv.reader(file1)
             reader2 = csv.reader(file2)
             header1 = next(reader1)
@@ -64,8 +82,8 @@ def merge_large_csv_files_with_selected_columns(input_file1, input_file2, output
             writer.writerow(selected_header1 + selected_header2 + ['value_score'])
 
         # 逐块读取并写入数据
-        for chunk_start in range(0, max(sum(1 for _ in open(input_file1,encoding='utf-8')), sum(1 for _ in open(input_file2,encoding='utf-8'))), chunk_size):
-            with open(input_file1, 'r', newline='',encoding='utf-8') as file1, open(input_file2, 'r', newline='',encoding='utf-8') as file2:
+        for chunk_start in range(0, max(sum(1 for _ in open(input_file1,encoding='utf-8-sig')), sum(1 for _ in open(input_file2,encoding='utf-8-sig'))), chunk_size):
+            with open(input_file1, 'r', newline='',encoding='utf-8-sig') as file1, open(input_file2, 'r', newline='',encoding='utf-8-sig') as file2:
                 reader1 = csv.reader(file1)
                 reader2 = csv.reader(file2)
 
@@ -93,20 +111,91 @@ def merge_large_csv_files_with_selected_columns(input_file1, input_file2, output
                     except StopIteration:
                         break
 
+def merge_by_code(price_csv, found_csv, output_csv, price_value_col=None, found_value_col=None):
+    """按股票代码对齐合并价格与净资产，不再依赖两个文件行序一致。
+
+    price 与 found 的股票集合常常不等（停牌/退市/ST 股在 F10 侧没有财务数据），
+    按行位置 zip 会整体错位。这里以 found 的代码为准，逐个到 price 里取价，
+    取不到的（ST/退市）直接跳过，保证输出的每一行都是同一只股票。
+    列位置默认按列名查找（price 取 'price'，found 取 '每股净资产'）。
+    """
+    with open(found_csv, 'r', newline='', encoding='utf-8-sig') as f:
+        freader = csv.reader(f)
+        fheader = next(freader)
+        found_rows = [r for r in freader if r and len(r) > 1]
+
+    with open(price_csv, 'r', newline='', encoding='utf-8-sig') as p:
+        preader = csv.reader(p)
+        pheader = next(preader)
+        if price_value_col is None:
+            price_value_col = pheader.index('price')
+        prices = {r[0].strip().zfill(6): r for r in preader if r and len(r) > price_value_col}
+
+    if found_value_col is None:
+        found_value_col = fheader.index('每股净资产')
+
+    header = ([fheader[0], pheader[price_value_col], fheader[found_value_col]]
+              + ['value_score'])
+    kept = skipped = bad = 0
+    with open(output_csv, 'w', newline='', encoding='utf-8-sig') as out:
+        writer = csv.writer(out)
+        writer.writerow(header)
+        for row in found_rows:
+            code = row[0].strip().zfill(6)[:6]
+            prow = prices.get(code)
+            if prow is None:
+                skipped += 1
+                continue
+            try:
+                price = float(prow[price_value_col])
+                net = float(row[found_value_col])
+                if price <= 0:
+                    raise ValueError
+                score = net / price
+            except (ValueError, ZeroDivisionError, IndexError):
+                bad += 1
+                continue
+            writer.writerow([code, prow[price_value_col], row[found_value_col], score])
+            kept += 1
+    print(f'  {output_csv}: 合并 {kept} 行，无价格跳过 {skipped} 行，数值异常 {bad} 行')
+    return kept
+
+
+def compare_price_and_found(price_csv, found_csv):
+    """比较两个文件，报告集合差异（供合并前自检）。"""
+    with open(found_csv, encoding='utf-8-sig') as f:
+        fset = {r[0].strip().zfill(6) for r in csv.reader(f) if r}
+    fset.discard('000000'); fset.discard('name')
+    with open(price_csv, encoding='utf-8-sig') as p:
+        pset = {r[0].strip().zfill(6) for r in csv.reader(p) if r}
+    pset.discard('000000'); pset.discard('name')
+    only_p = pset - fset
+    only_f = fset - pset
+    print(f'  {found_csv}: {len(fset)} 只 | {price_csv}: {len(pset)} 只')
+    if only_f:
+        print(f'  [WARN] {len(only_f)} 只有财务数据但无价格: {sorted(only_f)[:10]}')
+    if only_p:
+        print(f'  [INFO] {len(only_p)} 只有价格但无财务数据（ST/退市，合并时跳过）')
+    return len(fset - only_f)
+
 def build_value_summary(merged_csv, output_csv, top_n=20):
-    data = pd.read_csv(merged_csv)
+    # dtype=str 读入，否则 000001 这类代码会被推断成整数，丢了前导零
+    data = pd.read_csv(merged_csv, dtype=str, encoding='utf-8-sig')
     if 'value_score' not in data.columns:
         raise ValueError('缺少 value_score 列，无法计算性价比')
     filtered = data[['name', 'value_score']].copy()
+    # 代码统一补足 6 位，保证输出可被别的系统直接使用
+    filtered['name'] = filtered['name'].str.strip().str.zfill(6).str[:6]
     filtered['value_score'] = pd.to_numeric(filtered['value_score'], errors='coerce')
     filtered = filtered.dropna().sort_values(by='value_score', ascending=False).head(top_n)
     filtered.to_csv(output_csv, index=False, encoding='utf-8-sig')
 
 def combin_name_today_price_and_history_value():
     config=configparser.ConfigParser()
-    config.read("../config.ini",encoding='utf-8-sig')
+    config.read(CONFIG_PATH, encoding='utf-8-sig')
     if config.has_section('stock_list_configure'):
-       file_path_list = config.get("stock_list_configure","STOCK_LIST_NAME")
+       # config.get 返回字符串，split 成列表（否则 for 会逐字符迭代）
+       file_path_list = [x.strip() for x in config.get("stock_list_configure","STOCK_LIST_NAME").split(',') if x.strip()]
     else:
         file_path_list = ['Shenzhen_stock_list.xlsx','Shanghai_stock_list.xls'] # READ STOCK LIST
     for file_path in file_path_list:
@@ -121,6 +210,12 @@ def combin_name_today_price_and_history_value():
         
         if(compare_csv_files(price_path,sum_file_path)):
             merge_large_csv_files_with_selected_columns(price_path, sum_file_path, merger_file,columns_to_select1, columns_to_select2)
+        else:
+            # 行序/行数对不上时退回按代码对齐合并：ST/退市股在 F10 侧无数据，
+            # 两边行数天然不等，按位置 zip 会整体错位。
+            print(f'[WARN] {price_path} 与 {sum_file_path} 行序不一致，改用按代码合并')
+            compare_price_and_found(price_path, sum_file_path)
+            merge_by_code(price_path, sum_file_path, merger_file)
         
 
 def find_top_20_better_value(csv_file,column_index):
