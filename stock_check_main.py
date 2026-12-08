@@ -46,9 +46,8 @@ def copy_to_date_folder(source_file, destination_root_folder):
     # 构建目标文件夹的路径
     destination_folder = os.path.join(destination_root_folder, folder_name)
 
-    # 确保目标文件夹存在，如果不存在则创建
-    if not os.path.exists(destination_folder):
-        os.mkdir(destination_folder)
+    # 确保目标文件夹存在（makedirs：根目录不存在时也能一次建全）
+    os.makedirs(destination_folder, exist_ok=True)
 
     # 构建目标文件的完整路径
     destination_path = os.path.join(destination_folder, os.path.basename(source_file))
