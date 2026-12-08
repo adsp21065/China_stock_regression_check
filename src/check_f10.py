@@ -139,6 +139,11 @@ def write_to_excel(data, output_file):
     workbook.save(output_file)
     print(f'数据已写入到 {output_file}')
 
+# 每个 F10 字段在 CSV 里占固定 3 列（数值 / 同比% / 当季环比%）。
+# 页面表格的列宽在沪深之间不一致，按定宽补齐才能保证列与表头对齐。
+FIELD_SLOTS = 3
+
+
 def write_to_csv(data, output_file,first_flag,search_name):
     # 抓取失败时 data 为空：不写残行，避免后续行错位
     if not data:
@@ -155,11 +160,16 @@ def write_to_csv(data, output_file,first_flag,search_name):
             csv_writer.writerow(['name']+ first_row)
 
         
-        # 写入第二行及以后的数据。
-        # 首列股票代码统一补足 6 位：Excel/CSV 往返会把 000001 退化成 1，
-        # 丢了前导零后面就没法用代码做对齐校验。
+        # 每个字段固定 3 个槽位（数值 / 同比% / 当季环比%）。
+        # 搜狐沪市页面的"总股本/流通股本"用的是另一张 2 列表格，深市是标准 4 列表格：
+        # 早先这里按 row[1:] 直接拍平，沪市每条少 10 个槽位，整行相对表头错位 10 列
+        # （流通股本 ← 未分配利润、净资产收益率 ← 空），导致沪市 ROE 全读成 None。
+        # 按字段定宽补齐后沪深结构一致，缺失的列填空串。
         stock_code = str(search_name).strip().zfill(6)[:6]
-        second_row =[item for row in data for item in row[1:]]
+        second_row = []
+        for row in data:
+            vals = list(row[1:])
+            second_row.extend((vals + [''] * FIELD_SLOTS)[:FIELD_SLOTS])
         csv_writer.writerow([stock_code]+second_row)
     
     print(f'数据已写入到 {output_file}')
@@ -202,6 +212,17 @@ def clean_found_csv(path):
             w.writerow(header)
             w.writerows(data)
         print(f'[clean] {path}: 去中途表头 {dropped_hdr}，去重复 {dropped_dup}，剩 {len(data)} 行')
+
+    # 行宽校验：write_to_csv 已按 FIELD_SLOTS 定宽补齐，正常应 100% 等于表头宽。
+    # 出现不等说明页面结构又变了（多出合并单元格、表格列数变动），此时列会整体
+    # 左移却不会报错——下游只是读到 None，静默污染。这里必须喊出来。
+    bad = [r for r in data if len(r) != ncol]
+    if bad:
+        from collections import Counter
+        dist = Counter(len(r) for r in bad)
+        print(f'[ERROR] {path}: {len(bad)}/{len(data)} 行宽与表头 {ncol} 列不符 '
+              f'{dict(dist)}，列可能整体错位！样例: {bad[0][:3]}')
+    return len(data)
 
 def write_price_to_csv(data, output_file,first_flag,search_name):
     with open(output_file, 'a', newline='', encoding='utf-8-sig') as csv_file:

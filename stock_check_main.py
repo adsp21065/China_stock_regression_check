@@ -53,8 +53,9 @@ def copy_to_date_folder(source_file, destination_root_folder):
     # 构建目标文件的完整路径
     destination_path = os.path.join(destination_folder, os.path.basename(source_file))
 
-    # 复制文件到目标文件夹
+    # 复制文件到目标文件夹（move，源文件会被搬走）
     shutil.move(source_file, destination_path)
+    return destination_path
 
 
 def Regression_Stock_Main():
@@ -96,13 +97,29 @@ def Regression_Stock_Main():
         os.remove(price_path)
 
     # 可选：过滤 + 中性化后的选股榜（独立管线，失败不影响上面的旧流程）
+    screen_csv = None
     if config.getboolean('filter_configure', 'ENABLED', fallback=False):
         try:
             from src import screen
-            screen.build_screen('value_screen.csv')
-            copy_to_date_folder('value_screen.csv', 'Summary_Data')
+            from src import snap_history
+            import datetime as _dt
+            meta = screen.build_screen_with_snapshot('value_screen.csv')
+            if meta is not None:
+                snap_history.save_snapshot(meta, _dt.date.today())
+            # copy_to_date_folder 走的是 shutil.move，源文件会被搬走；
+            # 下面的决策要从归档后的位置读，否则 FileNotFoundError。
+            screen_csv = copy_to_date_folder('value_screen.csv', 'Summary_Data')
         except Exception as e:
+            screen_csv = None
             print(f'[WARN] 选股过滤失败（不影响主流程）: {type(e).__name__}: {e}')
+
+    # 可选：买卖决策（读已归档的榜单 + 持仓状态，输出动作并落盘）
+    if screen_csv and config.getboolean('decide_configure', 'ENABLED', fallback=False):
+        try:
+            from src import decide
+            decide.decide(screen_csv)
+        except Exception as e:
+            print(f'[WARN] 买卖决策失败（不影响主流程）: {type(e).__name__}: {e}')
 
 # 定义定时执行的函数（供外部调度器调用）
 def scheduled_task():
