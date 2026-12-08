@@ -99,6 +99,56 @@ def find_text_in_table_2(url, target_texts, config=None):
 
 
 
+def parse_fields_by_label(url, target_texts, config=None):
+    """按字段标签定位抓 F10，返回定长表格 [[label, v1, v2, v3], ...]。
+
+    与 find_text_in_table 的区别：那个把每行 td 当无结构数组吐出去，列宽靠页面
+    自己数——沪深表格列数不同就会整行错位（沪市实测少 10 列，ROE 读成空）。
+
+    这里改为：只认"第一列恰好等于某个目标字段"的 tr，字段序号由 target_texts
+    的下标决定，每字段固定 FIELD_SLOTS 槽。列宽因此是定义出来的，页面多一列
+    少一列都不影响；缺的字段留空组并在结尾报出来。
+
+    页面 td1 顺序与 KEY_WORD 一致（每股收益→…→净资产收益率），所以按 index 落位。
+    """
+    html = fetch_html(url, config)
+    soup = BeautifulSoup(html, 'html.parser')
+    time.sleep(2)
+
+    slots = {}
+    for tr in soup.find_all('tr'):
+        cells = [c.get_text(strip=True) for c in tr.find_all('td')]
+        if not cells:
+            continue
+        label = cells[0]
+        # 前缀匹配：KEY_WORD 写"总股本"，页面标签是"总股本(万股)"，精确比会漏。
+        # 取最长匹配，避免"每股收益"误配到"每股收益(扣除)"之类的衍生行。
+        hit = max((t for t in target_texts if label.startswith(t)),
+                  key=len, default=None)
+        if hit is None:
+            continue
+        # 同一字段可能出现在多张表，取槽位更全的那次
+        if hit in slots and len(slots[hit]) >= len(cells) - 1:
+            continue
+        slots[hit] = cells[1:]
+
+    out, missing = [], []
+    for label in target_texts:
+        vals = slots.get(label)
+        if vals is None:
+            missing.append(label)
+            out.append([label] + [''] * FIELD_SLOTS)
+        else:
+            out.append([label] + (list(vals) + [''] * FIELD_SLOTS)[:FIELD_SLOTS])
+    # ST/退市页整页"暂无"：返回空表让 write_to_csv 跳过，不写整行空值
+    # （与旧路径行为一致，否则这些股会在 CSV 里占一条全空行）
+    if len(missing) == len(target_texts):
+        return []
+    if missing:
+        print(f'[WARN] {url.split("/")[-2]}: 缺字段 {missing}')
+    return out
+
+
 def find_text_in_table(url, target_texts, config=None):
     found_rows = []  # 用于存储找到的行
 
@@ -378,9 +428,13 @@ F10_RETRY = 3
 
 def _f10_one(stock_code, target_text, config, url):
     """抓单只，返回 (代码, 数据行) 。失败返回空列表。"""
+    use_label = config.getboolean('web_url_configure', 'LABEL_PARSE', fallback=False)
     for _ in range(F10_RETRY):
         try:
-            found_rows = find_text_in_table(url, target_text, config=config)
+            if use_label:
+                found_rows = parse_fields_by_label(url, target_text, config=config)
+            else:
+                found_rows = find_text_in_table(url, target_text, config=config)
             if found_rows:
                 return stock_code, found_rows
         except Exception as e:
