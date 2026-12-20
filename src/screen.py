@@ -10,6 +10,7 @@ import os
 from src import sina_snapshot as ss
 from src import stock_filter as sf
 from src import profit_factor as pf
+from src import sentiment_factor as sf2
 
 CONFIG_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config.ini')
@@ -24,12 +25,13 @@ def _cfg():
 def build_screen_with_snapshot(output_csv, top_n=50):
     """build_screen 的超集：一次性拉数据，既落盘选股榜也返回过滤后快照。
 
-    返回给历史落盘的是精简版 {code: {pb, trade}}（只要这两列）；
+    返回给历史落盘的是精简版 {code: {pb, trade, turnoverratio}}；
     内部传给 build_screen 的是完整行（要 name/mktcap/amount 做过滤和中性化）。
     """
     full = _fetch_filtered()
     build_screen(output_csv, top_n, snap=full)
-    return {code: {'pb': r.get('pb'), 'trade': r.get('trade')}
+    return {code: {'pb': r.get('pb'), 'trade': r.get('trade'),
+                   'turnoverratio': r.get('turnoverratio')}
             for code, r in full.items()}
 
 
@@ -51,8 +53,8 @@ def _fetch_filtered():
     return {r['code']: r for r in rows}
 
 
-def build_screen(output_csv, top_n=50, snap=None):
-    cfg = _cfg()
+def build_screen(output_csv, top_n=50, snap=None, cfg=None):
+    cfg = cfg or _cfg()
     if cfg.has_section('filter_configure'):
         min_amount = cfg.getfloat('filter_configure', 'MIN_AMOUNT', fallback=5_000_000)
         max_turnover = cfg.getfloat('filter_configure', 'MAX_TURNOVER', fallback=30.0)
@@ -64,6 +66,8 @@ def build_screen(output_csv, top_n=50, snap=None):
         min_roe = cfg.getfloat('filter_configure', 'MIN_ROE', fallback=-999.0)
         clip_pct = cfg.getfloat('filter_configure', 'CLIP_PCT', fallback=1.0)
         clip_roe = cfg.getfloat('filter_configure', 'CLIP_ROE_PCT', fallback=5.0)
+        sent_k = cfg.getfloat('filter_configure', 'SENTIMENT_PENALTY', fallback=0.0)
+        sent_start = cfg.getfloat('filter_configure', 'SENTIMENT_START_PCT', fallback=80.0)
         clip_bp = clip_pct
     else:
         min_amount, max_turnover, drop_st = 5_000_000, 30.0, True
@@ -72,6 +76,7 @@ def build_screen(output_csv, top_n=50, snap=None):
         clip_pct = 1.0
         clip_roe = 5.0
         clip_bp = clip_pct
+        sent_k, sent_start = 0.0, 80.0
 
     snap = snap or ss.fetch_all()
     rows = list(snap.values())
@@ -153,6 +158,10 @@ def build_screen(output_csv, top_n=50, snap=None):
 
     for r, s in zip(rows, scores):
         r['_score'] = s
+
+    # --- 换手拥挤度惩罚（SENTIMENT_PENALTY>0 才启用；=0 时排序与旧逻辑逐字节相同）---
+    if sent_k > 0:
+        sf2.apply_penalties(rows, sent_k, sent_start, log=print)
 
     rows.sort(key=lambda r: r['_score'], reverse=True)
     top = rows[:top_n]

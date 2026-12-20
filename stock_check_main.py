@@ -101,10 +101,17 @@ def Regression_Stock_Main():
         try:
             from src import screen
             from src import snap_history
+            from src import turnover_log
             import datetime as _dt
             meta = screen.build_screen_with_snapshot('value_screen.csv')
             if meta is not None:
                 snap_history.save_snapshot(meta, _dt.date.today())
+                # 换手率历史也顺手落一行，供次日 sentiment_factor 算自身分位；
+                # 与 PB 快照同源同批，保证两边样本日期对齐。
+                try:
+                    turnover_log.append_day(_dt.date.today(), meta)
+                except Exception as e:
+                    print(f'[WARN] 换手历史落盘失败（不影响选股）: {type(e).__name__}: {e}')
             # copy_to_date_folder 走的是 shutil.move，源文件会被搬走；
             # 下面的决策要从归档后的位置读，否则 FileNotFoundError。
             screen_csv = copy_to_date_folder('value_screen.csv', 'Summary_Data')
