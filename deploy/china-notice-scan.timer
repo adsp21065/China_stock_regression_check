@@ -1,0 +1,10 @@
+[Unit]
+Description=Run full-market notice risk scan weekdays 19:50
+
+[Timer]
+OnCalendar=Mon..Fri 19:50
+Persistent=true
+Unit=china-notice-scan.service
+
+[Install]
+WantedBy=timers.target

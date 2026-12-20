@@ -34,12 +34,15 @@ OUT_DIR = os.path.join(ROOT, 'data', 'notice_tags')
 LLM_URL = 'http://127.0.0.1:8089/v1/completions'
 
 # event -> 正则（顺序即优先级，先判更重的事件）
+# 方向例外：撤销风险警示是利好，别被"风险警示"误标成利空
+REVOKE_ST = re.compile(r'撤销.*风险警示|申请撤销')
 RULES = [
     ('立案', r'立案|立案告知书'),
+    ('债务逾期', r'债务逾期|借款逾期|贷款逾期|票据逾期'),
     ('退市风险', r'退市风险|终止上市|风险警示|暂停上市'),
     ('问询', r'问询函|关注函|监管函'),
     ('诉讼', r'诉讼|仲裁'),
-    ('减持', r'减持'),
+    ('减持', r'减持|权益变动'),
     ('质押', r'质押|冻结'),
     ('担保', r'担保'),
     ('分红', r'分红|派息|利润分配|分配预案'),
@@ -48,11 +51,12 @@ RULES = [
     ('业绩', r'业绩预告|业绩快报|业绩预亏|预增|预减'),
     ('募集', r'募集|向特定对象|定增|可转债'),
     ('商誉', r'商誉'),
+    ('异动', r'异常波动|交易风险提示'),
 ]
 # 事件方向 (sign) 与默认影响档 (lvl)：规则层直接给，LLM 只补 event
-SIGN = {'立案': -1, '退市风险': -1, '问询': -1, '诉讼': -1, '减持': -1, '质押': -1,
+SIGN = {'撤ST': 1, '债务逾期': -1, '异动': 0, '立案': -1, '退市风险': -1, '问询': -1, '诉讼': -1, '减持': -1, '质押': -1,
         '担保': 0, '分红': 1, '增持': 1, '回购': 1, '业绩': 0, '募集': 0, '商誉': 0}
-LVL = {'立案': '高', '退市风险': '高', '问询': '中', '诉讼': '中', '减持': '中', '质押': '中',
+LVL = {'撤ST': '低', '债务逾期': '高', '异动': '中', '立案': '高', '退市风险': '高', '问询': '中', '诉讼': '中', '减持': '中', '质押': '中',
        '担保': '低', '分红': '低', '增持': '低', '回购': '低', '业绩': '中', '募集': '低', '商誉': '中'}
 # 低信息量公告类型：不送 LLM（纯程序性文件）
 NOISE_TYPES = {
@@ -72,6 +76,8 @@ EXAMPLES = [
 def rule_hit(title):
     for ev, pat in RULES:
         if re.search(pat, title):
+            if ev == '退市风险' and REVOKE_ST.search(title):
+                return '撤ST'
             return ev
     return None
 
@@ -148,7 +154,13 @@ def _tighten(ev, lvl, sign, title):
     if ROUTINE_TITLE.search(title):
         return '低', ev, sign
     if lvl == '高' and ev not in HIGH_EVENTS and not HIGH_TITLE.search(title):
-        lvl = '中' if ev in ('减持', '质押', '问询', '诉讼', '商誉', '业绩') else '低'
+        lvl = '中' if ev in ('减持', '质押', '问询', '诉讼', '商誉', '业绩', '异动', '债务逾期') else '低'
+    # "股票交易异常波动/风险提示" 不是硬事件：ST 股留中，其它压到中
+    if ev == '退市风险' and ('异常波动' in title or '交易风险提示' in title):
+        lvl = '中'
+    # 模型把"权益变动报告/提示性公告"归成退市风险：退市字样不在标题里就降
+    if ev == '退市风险' and not re.search(r'退市|终止上市|风险警示', title):
+        lvl = '中'
     return lvl, ev, sign
 
 
@@ -197,14 +209,90 @@ def watch_codes():
     return sorted(set(codes))
 
 
+def fetch_market_day(date_s):
+    """全市场某日公告（不按代码过滤）。date_s = 'YYYYMMDD'。"""
+    import akshare as ak
+    for attempt in range(2):
+        try:
+            df = ak.stock_notice_report(symbol='全部', date=date_s)
+            if df is None or len(df) == 0:
+                return []
+            return df.to_dict('records')
+        except Exception as e:
+            print(f'  [WARN] {date_s} 全市场公告抓取失败 {type(e).__name__}: {str(e)[:80]}')
+            time.sleep(2)
+    return []
+
+
+def tag_market(rows, use_llm=False, workers=4):
+    """全市场：只保留有信号的那部分，其余丢进 counts。"""
+    out, need = [], []
+    for r in rows:
+        title = str(r.get('公告标题') or '')
+        ev = rule_hit(title)
+        rec = {'code': str(r.get('代码') or ''), 'name': str(r.get('名称') or ''),
+               'title': title, 'type': r.get('公告类型'), 'date': _d(r.get('公告日期')),
+               'url': r.get('网址'), 'event': ev, 'lvl': LVL[ev] if ev else '低',
+               'sign': SIGN[ev] if ev else 0, 'by': 'rule' if ev else 'skip'}
+        if ev:
+            out.append(rec)
+        elif use_llm and r.get('公告类型') not in NOISE_TYPES:
+            need.append((r, rec))
+        else:
+            out.append(rec)
+    if need and use_llm:
+        def one(pair):
+            r, rec = pair
+            d = llm_call(str(r.get('公告标题') or ''))
+            if d:
+                lvl, ev, sg = _tighten(d['event'], d['lvl'], d['sign'], rec['title'])
+                rec.update({'event': ev, 'lvl': lvl, 'sign': sg, 'by': 'llm'})
+            else:
+                rec['by'] = 'llm-fail'
+            return rec
+        with ThreadPoolExecutor(workers) as ex:
+            out.extend(list(ex.map(one, need)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--code', action='append')
     ap.add_argument('--watch', action='store_true')
+    ap.add_argument('--all', action='append', metavar='YYYYMMDD',
+                    help='全市场某日（可重复给多天）')
     ap.add_argument('--llm', action='store_true', help='对模糊条调用本地 llama-server')
     ap.add_argument('--days', type=int, default=90)
     ap.add_argument('--workers', type=int, default=4)
+    ap.add_argument('--min-lvl', default='中', choices=['高', '中', '低'],
+                    help='--all 模式下终端只打印 >= 此档')
     a = ap.parse_args()
+
+    if a.all:
+        os.makedirs(OUT_DIR, exist_ok=True)
+        lvls = {'高': 0, '中': 1, '低': 2}
+        for ds in a.all:
+            if ds == 'today':
+                ds = datetime.date.today().strftime('%Y%m%d')
+            elif ds == 'yesterday':
+                ds = (datetime.date.today() - datetime.timedelta(days=1)).strftime('%Y%m%d')
+            t0 = time.time()
+            rows = fetch_market_day(ds)
+            tg = tag_market(rows, use_llm=a.llm, workers=a.workers)
+            hot = [x for x in tg if lvls[x['lvl']] <= lvls[a.min_lvl]]
+            hot.sort(key=lambda x: (lvls[x['lvl']], x['sign'], x['date'] or ''))
+            fn = os.path.join(OUT_DIR, 'all_%s.json' % ds)
+            json.dump({'date': ds, 'total': len(rows), 'llm': a.llm, 'items': tg},
+                      open(fn, 'w'), ensure_ascii=False, indent=1)
+            print(f'== {ds} 全市场公告 {len(rows)} 条，命中 {len(hot)} 条 >= {a.min_lvl}档 '
+                  f'（{time.time()-t0:.1f}s）')
+            for x in hot[:80]:
+                print(f'  [{x["lvl"]}|{x["event"]}|{x["sign"]:+d}] {x["code"]} {x["name"]} '
+                      f'{x["date"]} {x["title"][:60]}')
+                if x.get('url'):
+                    print(f'       {x["url"]}')
+            print(f'  落盘 {fn}')
+        return
 
     codes = []
     if a.code:

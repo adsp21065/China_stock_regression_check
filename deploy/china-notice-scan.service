@@ -1,0 +1,16 @@
+[Unit]
+Description=Full-market notice risk scan (all A-share notices, rule + local qwen3:4b)
+After=network-online.target
+Wants=qwen-llama-server.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/China_stock_regression_check
+ExecStart=/usr/bin/python3 %h/China_stock_regression_check/tools/notice_tag.py --all today --llm --min-lvl 中 --workers 4
+TimeoutStartSec=420
+MemoryMax=2G
+StandardOutput=append:%h/.stock_screen/notice_scan.log
+StandardError=append:%h/.stock_screen/notice_scan.err.log
+
+[Install]
+WantedBy=default.target

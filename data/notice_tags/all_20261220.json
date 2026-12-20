@@ -1,0 +1,67 @@
+{
+ "date": "20261220",
+ "total": 5,
+ "llm": false,
+ "items": [
+  {
+   "code": "920575",
+   "name": "*ST康乐",
+   "title": "*ST康乐:关于收到北京证券交易所问询函的公告",
+   "type": "收到问询函公告",
+   "date": "2026-12-20",
+   "url": "https://data.eastmoney.com/notices/detail/920575/AN202612201832924751.html",
+   "event": "问询",
+   "lvl": "中",
+   "sign": -1,
+   "by": "rule"
+  },
+  {
+   "code": "920575",
+   "name": "*ST康乐",
+   "title": "*ST康乐:关于财务投资人未能按期履行《财务支持协议》的风险提示公告",
+   "type": "其它风险提示公告",
+   "date": "2026-12-20",
+   "url": "https://data.eastmoney.com/notices/detail/920575/AN202612201832924071.html",
+   "event": null,
+   "lvl": "低",
+   "sign": 0,
+   "by": "skip"
+  },
+  {
+   "code": "A26161",
+   "name": "柳鑫股份",
+   "title": "3-1-3上市保荐书(注册稿)(深圳市柳鑫实业股份有限公司)",
+   "type": "创业板IPO上市保荐书注册稿",
+   "date": "2026-12-20",
+   "url": "https://data.eastmoney.com/notices/detail/A26161/AN202612201832922298.html",
+   "event": null,
+   "lvl": "低",
+   "sign": 0,
+   "by": "skip"
+  },
+  {
+   "code": "A26161",
+   "name": "柳鑫股份",
+   "title": "3-1-2发行保荐书(注册稿)(深圳市柳鑫实业股份有限公司)",
+   "type": "创业板IPO发行保荐书注册稿",
+   "date": "2026-12-20",
+   "url": "https://data.eastmoney.com/notices/detail/A26161/AN202612201832922297.html",
+   "event": null,
+   "lvl": "低",
+   "sign": 0,
+   "by": "skip"
+  },
+  {
+   "code": "A26161",
+   "name": "柳鑫股份",
+   "title": "1-1招股说明书(注册稿)(深圳市柳鑫实业股份有限公司)",
+   "type": "创业板IPO招股说明书注册稿",
+   "date": "2026-12-20",
+   "url": "https://data.eastmoney.com/notices/detail/A26161/AN202612201832922296.html",
+   "event": null,
+   "lvl": "低",
+   "sign": 0,
+   "by": "skip"
+  }
+ ]
+}
