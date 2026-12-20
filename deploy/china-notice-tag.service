@@ -1,0 +1,16 @@
+[Unit]
+Description=Notice event tagging (watch list, rule + local qwen3:4b)
+After=network-online.target
+Wants=qwen-llama-server.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/China_stock_regression_check
+ExecStart=/usr/bin/python3 %h/China_stock_regression_check/tools/notice_tag.py --watch --llm --days 3 --workers 4
+TimeoutStartSec=420
+MemoryMax=2G
+StandardOutput=append:%h/.stock_screen/notice_tag.log
+StandardError=append:%h/.stock_screen/notice_tag.err.log
+
+[Install]
+WantedBy=default.target

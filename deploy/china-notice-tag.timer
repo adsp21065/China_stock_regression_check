@@ -1,0 +1,10 @@
+[Unit]
+Description=Run notice tagging after the evening screen (Mon-Fri 19:35)
+
+[Timer]
+OnCalendar=Mon..Fri 19:35
+Persistent=true
+Unit=china-notice-tag.service
+
+[Install]
+WantedBy=timers.target
