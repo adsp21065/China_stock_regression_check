@@ -1,0 +1,13 @@
+[Unit]
+Description=Nightly DreamerV3 world-model training (index daily features, GPU)
+After=network-online.target china-notice-scan.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ubuntu/China_stock_regression_check
+ExecStart=/home/ubuntu/China_stock_regression_check/tools/wm_nightly.sh
+TimeoutStartSec=480min
+MemoryMax=6G
+
+[Install]
+WantedBy=default.target

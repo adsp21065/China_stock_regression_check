@@ -1,0 +1,10 @@
+[Unit]
+Description=Run DreamerV3 world-model training weekdays 20:00 (after notice scan)
+
+[Timer]
+OnCalendar=Mon..Fri 20:00
+Persistent=true
+Unit=china-wm-train.service
+
+[Install]
+WantedBy=timers.target
