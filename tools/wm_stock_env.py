@@ -11,7 +11,8 @@ class StockEnv(embodied.Env):
   """
 
   FEATS = ('ret1', 'ret1_sz', 'ret5', 'ret20', 'vol20', 'amt_ratio', 'dd', 'up',
-           'above_ma60')
+           'above_ma60', 'fx_level', 'fx_chg20', 'fx_pct250', 'spread_cn_us',
+           'spread_chg20')
 
   def __init__(self, task, path=None, length=250, seed=0, **kwargs):
     del task
