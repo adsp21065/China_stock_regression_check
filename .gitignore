@@ -11,3 +11,6 @@ venv/
 .idea/
 .vscode/
 *.swp
+
+# 实盘持仓（含成本/手数/计划，不进公开仓库；本地保留）
+data/track_manual.json
