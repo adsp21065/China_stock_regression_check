@@ -151,6 +151,32 @@ Summary_Data/<date>/   value_summary_*.csv（原始 1/PB）、value_screen.csv�
 - **它现在没有超额收益**：30000 步那次 episode 均值 4.45 vs "一直满仓" 5.93；2026 段满仓 -9.35%。样本只有 1229 天 / 116 局，未做 2026 样本外。
 - 没有「预测美元汇率」这种能力——它输出的是仓位，不是价格预测
 
+## 四张卡能跑什么（模型 vs 显存对照）
+
+L 档 = llama.cpp GGUF；架上数字一律是 HuggingFace API 报的**文件字节数**（`?blobs=true` 的
+`siblings[].size`），不是估的。KV context 另算，所以每档都留了余量。
+
+| 卡 | 显存 | 算力 / 后端 | 能跑（留 ≥2GB 给 KV） | 勉强 | 放不进 |
+|---|---|---|---|---|---|
+| **GTX 1050 Ti** | 4 GB | sm_61 / CUDA（自编 llama.cpp） | Qwen3.5-0.8B 全档；2B ≤Q6_K (1.57)；**4B Q4_K_M 2.74**（本机现跑的就是这档，qwen3:4b Q4_K_M 2.5G @25 tok/s）；9B 只有 UD-IQ2_XXS 3.19 | 9B Q3_K_M 4.67 / 4.48(4B-Q8) | 9B Q4_K_M 5.68+；任何 MoE |
+| **RTX 3060** | 12 GB（8G 版另算） | sm_86 / CUDA，fp16 快 | Qwen3.5-9B **Q6_K 7.46 / Q8_0 9.53**；4B 全档（含 UD-Q8_K_XL 5.95 带 mmproj）；27B UD-IQ2_XXS 8.57（能跑但很慢） | 27B IQ4_XS 14.98（挤）| 35B-A3B 最小 UD-IQ2_M 11.39 已无 KV 余量 |
+| **A10** | 24 GB（23G 可用） | sm_86 / CUDA，**无原生 FP8** | Qwen3.5-9B Q8_0 9.53；**27B Q4_K_M 16.74 / UD-Q4_K_XL 17.62**；35B-A3B UD-Q3_K_XL 16.60 / UD-IQ4_XS 17.49（3B 激活，出字快） | 35B-A3B Q4_K_M 22.02（KV 收到 8k 才行）；27B Q5_K_M 19.61 | 35B-A3B BF16 69.4（两片）；27B Q6 22.45+KV；官方 FP8 仓 → sm86 退化成 BF16 体积 |
+| **摩尔 MTT S80** | 16 GB | **CC 2.1 / MUSA 4.3.0 + torch_musa 2.5.0**；llama.cpp `GGML_MUSA=ON` 已建（`build-musa/`） | **Qwen2-VL-7B 已实测跑通**（进程占 12.2 GB 显存，端口 8092，/health ok）；Qwen3.5-9B Q4_K_M 5.68 / Q5_K_M 6.58 / Q6 7.46 理论可行；4B 全档 | Qwen3.5-9B Q8_0 9.53（没试过）；27B IQ4_XS 14.98（太满） | 35B-A3B 最小 10.66+ 无余量；**bf16 完全不可用**（muDNN `err 98`），权重必须是 fp16/fp32 或 GGUF |
+
+S80 自己的硬限制（已实测，不是猜的，详见 `~/musa_test/README.md`）：
+- **bf16 全不支持**；fp16 conv2d 只在 channels=256 时过；flash attention 走 fallback
+- 驱动 3.3.0 要 **6.8.0-163 内核**（7.0 编不过 dkms，GRUB 已钉）
+- torch_musa 在线 v2.5.0（S80 支持线止于 MUSA 4.3.0）；wheel 是 cp310，venv `~/venvs/musa`
+- 需 `sg render` 或重新登录（render 组）；PCIe 当前 x4
+- SGEMM 4096³ = 6.69 TFLOPS，带宽 367 GB/s（理论 448）
+- **S80 上的 llama.cpp 只是"能跑"，没有跑过 token/s 对比**；ollama 在 S80 上未验证
+
+用哪个：
+- 只想跑得动、能看数 → **S80 16G** 跑 9B Q4
+- 想要 27B 级别 → **A10 24G**，Q4_K_M 17.6G 是甜点（再大要砍 context）
+- 主力够用还便宜 → **3060 12G** 拿 9B Q8
+- 本机现役 → **1050 Ti 4G** 只放 4B 以下（这就是为什么本仓库用 qwen3:4b）
+
 ## Hermes 接入（每晚自动收集 → 小模型抽变量）
 
 ```shell
