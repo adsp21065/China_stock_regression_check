@@ -1,22 +1,22 @@
 {
  "date": "2026-12-24",
- "generated": "2026-12-24T09:50:58",
+ "generated": "2026-12-24T09:54:12",
  "indices": {
   "上证": {
-   "price": 3571.63,
-   "pct": -0.2
+   "price": 3570.76,
+   "pct": -0.22
   },
   "深证": {
-   "price": 10479.06,
-   "pct": 0.4
+   "price": 10453.49,
+   "pct": 0.16
   },
   "创业板": {
-   "price": 2239.26,
-   "pct": 0.54
+   "price": 2230.3,
+   "pct": 0.13
   },
   "沪深300": {
-   "price": 3924.37,
-   "pct": -0.13
+   "price": 3920.74,
+   "pct": -0.22
   }
  },
  "pb": {
@@ -27,21 +27,21 @@
   "days": 250
  },
  "breadth": {
-  "up": 2616,
-  "down": 2691,
-  "flat": 276
+  "up": 2371,
+  "down": 2919,
+  "flat": 293
  },
  "portfolio": {
   "n": 10,
-  "mv": 94557,
+  "mv": 94437,
   "cost": 97020,
-  "pnl": -2463,
-  "pnl_pct": -2.54,
+  "pnl": -2583,
+  "pnl_pct": -2.66,
   "cash": 3251,
-  "total": 97808,
+  "total": 97688,
   "worst": {
    "code": "300070",
-   "pct": -5.14
+   "pct": -4.79
   },
   "manual_watch": 6
  },
@@ -64,11 +64,11 @@
   "pb_median": 2.263,
   "pb_pct250": 2.0,
   "stance": 1.0,
-  "breadth_up_pct": 46.9,
-  "portfolio_pnl_pct": -2.54,
+  "breadth_up_pct": 42.5,
+  "portfolio_pnl_pct": -2.66,
   "portfolio_worst": {
    "code": "300070",
-   "pct": -5.14
+   "pct": -4.79
   },
   "usdcny_mid": 6.704,
   "cn10y": 1.521,
@@ -77,7 +77,7 @@
  },
  "llm": {
   "watch": [
-   "最差个股跌5.14%"
+   "最差个股跌4.79%"
   ],
   "note": "缩量普涨，估值分位极低"
  }
