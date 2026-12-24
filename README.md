@@ -124,6 +124,22 @@ Summary_Data/<date>/   value_summary_*.csv（原始 1/PB）、value_screen.csv�
 
 ## 装了的模型
 
+### 从哪下
+
+| 东西 | 来源 | 命令 / 地址 |
+|---|---|---|
+| **qwen3:4b**（本机现役，Q4_K_M 2.5 GB） | ollama 官方 registry | `ollama pull qwen3:4b` → 落到 `/usr/share/ollama/.ollama/models/blobs/`（blob `sha256:3e4cb141…`，2,497,280,480 字节）。跑的时候是把这 blob 直接喂给自编 `llama-server -m`，**不经过 ollama 引擎** |
+| qwen3:14b | ollama 官方 registry | `ollama pull qwen3:14b`（9.3 GB，4G 显存放不下） |
+| qwen3-embedding:0.6b | ollama 官方 registry | `ollama pull qwen3-embedding:0.6b`（639 MB） |
+| bge-m3 | ollama 官方 registry | `ollama pull bge-m3`（1.2 GB） |
+| **llama.cpp（CUDA / MUSA 两套）** | 源码自带，自己编 | `https://github.com/ggml-org/llama.cpp`，本机在 `~/llama.cpp-build/llama.cpp-master`。CUDA 版 `build/`（sm_61，`-DCMAKE_CUDA_ARCHITECTURES=61`），MUSA 版 `build-musa/`（`-DGGML_MUSA=ON -DMUSA_ARCHITECTURES=21`，需 `/usr/local/musa` SDK 4.3.0） |
+| **DreamerV3** | GitHub | `https://github.com/danijar/dreamerv3`（clone 到 `~/dreamerv3`，commit e01491f） |
+| Qwen2-VL-7B-Instruct GGUF（S80 上跑的那个） | HuggingFace | `lmstudio-community/Qwen2-VL-7B-Instruct-GGUF` → `hf download lmstudio-community/Qwen2-VL-7B-Instruct-GGUF --local-dir <dir>`，本机缓存在 `~/.cache/huggingface/hub/models--lmstudio-community--Qwen2-VL-7B-Instruct-GGUF/` |
+| 四张卡对照表里列的 Qwen3.5 GGUF | HuggingFace | `unsloth/Qwen3.5-0.8B|2B|4B|9B|27B|35B-A3B-GGUF`，命令 `hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf --local-dir <dir>` |
+| DreamerV3 依赖 | PyPI | `pip install -r requirements.txt`（jax 0.4.33 + jax-cuda12-plugin + nvidia-cudnn-cu12） |
+
+国内网络可换 `HF_ENDPOINT=https://hf-mirror.com`；注意 hf-mirror 的 `/api/models/<id>` 要加 `-L`，否则 308 空 body。
+
 ### 本地 LLM（本项目实际在用）
 
 | 模型 | 位置 | 用途 / 状态 |
