@@ -22,6 +22,7 @@ sudo loginctl enable-linger $USER   # 注销后还要继续跑就加这句
 | 19:35 | `china-notice-tag.timer` | 持仓 + 长持观察名单的公告打标（规则 + 本地 LLM） |
 | 19:50 | `china-notice-scan.timer` | 全市场公告风险扫描（当天） |
 | 20:00 | `china-wm-train.timer` | DreamerV3 世界模型训练（占用 GPU，先停 llama-server） |
+| 20:30 | Hermes cron `china-nightly-vars` | `tools/nightly_vars.py --llm` 汇总当晚变量 → `data/nightly_vars/YYYY-MM-DD.json` |
 
 `qwen-llama-server.service` 是常驻的 llama.cpp 服务（127.0.0.1:8089），给 19:35/19:50 两条打标用；20:00 训练前 `tools/wm_nightly.sh` 会自动 stop，训练完 start。
 
@@ -109,6 +110,7 @@ Summary_Data/<date>/   value_summary_*.csv（原始 1/PB）、value_screen.csv�
 | `wm_stock_env.py` | DreamerV3 的 StockEnv（14 维 → 仓位 0/半/满） |
 | `wm_nightly.sh` | 夜间训练封装（停 llama-server → 训练 → 起 llama-server） |
 | `repair_found_cols.py` | 修沪市 F10 整行错位（ROE 恒空的老问题） |
+| `nightly_vars.py` | 每晚变量汇总（只读）：水位/指数/涨跌/虚拟盘/公告统计/事件向量/宏观，写 `data/nightly_vars/YYYY-MM-DD.json`；`--llm` 让本地 qwen3:4b 补 watch/note；**数值一律代码算** |
 
 回测口径提醒：`backtest2.py` 才是正解（榜单收盘才算得出来，只能次日开盘下单）。
 `PB 250 日分位 <10%` 这一段：60 日均值 +6.62% / 胜率 55%，基准 +1.44%（无回测支撑的部分会另标）。
@@ -148,6 +150,39 @@ Summary_Data/<date>/   value_summary_*.csv（原始 1/PB）、value_screen.csv�
 - 日志 `~/dwlog/stock_night`，`wm_nightly.sh` 由 `china-wm-train.timer` 每工作日 20:00 触发
 - **它现在没有超额收益**：30000 步那次 episode 均值 4.45 vs "一直满仓" 5.93；2026 段满仓 -9.35%。样本只有 1229 天 / 116 局，未做 2026 样本外。
 - 没有「预测美元汇率」这种能力——它输出的是仓位，不是价格预测
+
+## Hermes 接入（每晚自动收集 → 小模型抽变量）
+
+```shell
+# 1) Hermes gateway（cron 调度器）—— 必须常驻，否则 cron 不会触发
+hermes gateway install            # 已装: hermes-gateway-advisor.service，~/.config/systemd/user/
+hermes cron status                # 应显示 "Gateway is running"
+
+# 2) 每晚 20:30 的 job（no_agent 模式：脚本 stdout 原样当消息）
+hermes cron list
+#   0264c2d98c09  china-nightly-vars  30 20 * * 1-5  no-agent  script=china_nightly_vars.sh
+hermes cron run 0264c2d98c09      # 手动触发
+hermes cron runs 0264c2d98c09     # 看执行记录
+```
+
+脚本在 `~/.hermes/profiles/advisor/scripts/china_nightly_vars.sh`，内容就是
+`python3 tools/nightly_vars.py "$(date +%F)" --llm`（周末直接 exit 0 静默）。
+
+产出 `data/nightly_vars/YYYY-MM-DD.json`，两个层：
+
+| 字段 | 谁算 | 内容 |
+|---|---|---|
+| `vars{}` | **Python** | `pb_median` `pb_pct250` `stance` `breadth_up_pct` `portfolio_pnl_pct` `portfolio_worst` `usdcny_mid` `cn10y` `us10y` `spread_cn_us` `notice_high` `notice_mid` `event_bearish` `event_bullish` |
+| `llm{}` | **qwen3:4b (8089)** | `watch`（最多 3 条要盯的风险点）+ `note`（一句总结） |
+
+分工原则：**数字必须代码算**（4B 模型实测会串列：把 spread 抄成 cn10y、把 high_risk_notice 抄成股票代码），
+模型只做「从摘要里挑风险点 + 写一句人话」。模型不在（8089 挂了 / 正在训练）时 `llm` 为 null，其余照常。
+
+`stance` 是规则不是模型：`pb_pct250<10→1，<30→0.5，其余 0`。
+`event_bearish/bullish` 来自 19:35/19:50 那步已经打好的 event/sign 聚合，**不重复调 LLM**。
+
+投递：本机 CLI 会话下 cron 是 local-only（输出存在 `~/.hermes/profiles/advisor/cron/output/<job_id>/`）。
+要看推送需要把 job 的 deliver 改成 `telegram` 等已接的网关平台。
 
 ## 已知坑（改代码前先看）
 
