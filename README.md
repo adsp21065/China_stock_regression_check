@@ -9,6 +9,18 @@ A 股低 PB 量化筛选 + 虚拟盘记账 + 公告风险打标 + 世界模型�
 
 **定位先说清楚**：输出的是「候选名单 + 风险标记 + 虚拟盘提示」，不是策略。规则未做过完整回测的部分会在下文标注。所有数值都来自接口，不做手工捏造。
 
+## 文档索引
+
+| 文件 | 讲什么 |
+|---|---|
+| [docs/setup.md](docs/setup.md) | 环境/venv/llama.cpp/定时任务/Hermes cron 的配置说明（硬件事实、谁占显存、怎么重建） |
+| [docs/musa-s80.md](docs/musa-s80.md) | 摩尔线程 MTT S80：MUSA 4.3.0 + torch_musa 2.5.0 的安装 6 个坑、已知短板、llama.cpp MUSA 后端 |
+| [docs/llama-cuda.md](docs/llama-cuda.md) | GTX 1050 Ti 自编 llama.cpp（sm_61）、为什么不用 ollama、4GB 容量 |
+| [docs/worldmodel.md](docs/worldmodel.md) | DreamerV3 世界模型：venv、14 维特征、跑法、结果（无超额） |
+| [deploy/](deploy/) | systemd 单元 + 安装脚本；[deploy/musa/](deploy/musa/) 是 S80 的脚本和 vlm-server.service |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 第三方依赖/模型/数据来源许可清单 |
+| [LICENSE](LICENSE) | MIT |
+
 ## 装什么、跑什么
 
 ```shell

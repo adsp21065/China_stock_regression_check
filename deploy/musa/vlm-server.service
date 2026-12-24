@@ -1,0 +1,14 @@
+[Unit]
+Description=Qwen2-VL-7B VLM server on MTT S80 (llama.cpp MUSA backend, port 8092)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/ubuntu/scripts/start_vlm_server.sh
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:/home/ubuntu/.stock_screen/vlm_server.log
+StandardError=append:/home/ubuntu/.stock_screen/vlm_server.err.log
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,4 @@
+#!/bin/bash
+export PATH=/usr/local/musa/bin:$PATH
+export LD_LIBRARY_PATH=/usr/local/musa/lib:${LD_LIBRARY_PATH:-}
+exec "$@"
