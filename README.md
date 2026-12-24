@@ -245,3 +245,10 @@ hermes cron runs 0264c2d98c09     # 看执行记录
 
 - 不碰：个股基本面深研（读财报原文）、宏观择时、期货外汇
 - 建议只当「提示」，不是指令；虚拟盘记账 ≠ 实盘
+
+## 许可
+
+- 本项目代码：**MIT**，见 `LICENSE`
+- 第三方依赖/模型/数据来源：见 `THIRD_PARTY_NOTICES.md`（pandas BSD-3、numpy BSD-3、requests Apache-2.0、akshare MIT、llama.cpp MIT、DreamerV3 MIT、Qwen 系 Apache-2.0）
+- 数据来自新浪/腾讯/百度/搜狐/东财公开接口，按各站条款仅供个人研究；仓库里提交的快照是这些接口的派生结果
+- 免责：仅供学习与个人研究，不构成任何交易指导（见文件开头）
